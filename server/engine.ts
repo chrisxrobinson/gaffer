@@ -46,21 +46,22 @@ export function pythonEngine(python = resolve(import.meta.dirname, "../engine/.v
       return answer.error ? fail(new UserError(answer.error)) : done(answer);
     });
   });
-  return oneSolveAtATime(run);
+  return takeTurns(run);
 }
 
-/** A solve uses every processor, so plans wait for each other. */
-export function oneSolveAtATime(engine: Engine): Engine {
-  let last: Promise<unknown> = Promise.resolve();
-  let ahead = 0;
+/** A solve uses every processor, so plans wait for each other. So do the commands that read FPL's site, to be gentle with it. */
+export function takeTurns(engine: Engine): Engine {
+  const line = () => ({ last: Promise.resolve() as Promise<unknown>, ahead: 0 });
+  const [solving, fetching] = [line(), line()];
   return <T>(command: Command, request: object, signal?: AbortSignal, waiting?: () => void) => {
-    if (command !== "plan") return engine<T>(command, request, signal);
-    if (ahead++) waiting?.();
-    const mine = last.then(() => {
+    if (command === "players") return engine<T>(command, request, signal);
+    const queue = command === "plan" ? solving : fetching;
+    if (queue.ahead++) waiting?.();
+    const mine = queue.last.then(() => {
       signal?.throwIfAborted();
       return engine<T>(command, request, signal);
-    }).finally(() => ahead--);
-    last = mine.catch(() => {});
+    }).finally(() => queue.ahead--);
+    queue.last = mine.catch(() => {});
     // Someone who stops while waiting shouldn't have to wait to be told so.
     const stopped = new Promise<never>((_, fail) => signal?.addEventListener("abort", () => fail(signal.reason), { once: true }));
     return Promise.race([mine, stopped]);

@@ -18,7 +18,7 @@ export class Gaffer {
   private readonly listeners = new Map<string, Set<Listener>>();
   private readonly summaries = new Map<string, Summary>();
   private readonly teams = new Map<number, Team>();
-  private readonly notYet = new Map<string, number>(); // gameweeks that weren't finished when last asked about
+  private readonly tried = new Map<string, number>(); // when each gameweek without a result was last asked about
   private scoring?: Promise<void>;
   private readonly storage: Storage;
   private readonly engine: Engine;
@@ -225,14 +225,14 @@ export class Gaffer {
     const waiting = ids.map((id) => this.summaries.get(id)).filter((s) => s?.advised && Date.parse(s.deadline!) < Date.now());
     const last = new Map(waiting.map((s) => [`${s!.team}/${s!.gameweek}`, s!])); // ids are in order of time
     for (const [key, { id, team, gameweek }] of last) {
-      if (Date.now() - (this.notYet.get(key) ?? 0) < SCORE_AGAIN_MS || (await this.storage.read(`results/${key}.json`))) continue;
+      if (Date.now() - (this.tried.get(key) ?? 0) < SCORE_AGAIN_MS || (await this.storage.read(`results/${key}.json`))) continue;
+      this.tried.set(key, Date.now());
       const session = (await this.session(id))!;
       const { plan: chosen, headline } = lastAdvice(session)!;
       const { answer, plan } = findPlan(session.turns, chosen)!;
       const lineups = { recommended: plan.weeks[0]!, unchanged: answer.unchanged };
       const scored = await this.engine<{ finished: boolean; points?: Result["points"] }>("score", { team, gameweek, lineups });
       if (scored.points) await writeJson(this.storage, `results/${key}.json`, { team, gameweek: gameweek!, headline, session: id, points: scored.points } satisfies Result);
-      else this.notYet.set(key, Date.now());
     }
   }
 }

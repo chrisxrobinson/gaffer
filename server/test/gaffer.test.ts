@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 import type { Agent, Ask } from "../agent.ts";
 import { createApp } from "../app.ts";
 import { Auth, hashPassword } from "../auth.ts";
-import { oneSolveAtATime, UserError, type Engine } from "../engine.ts";
+import { takeTurns, UserError, type Engine } from "../engine.ts";
 import { Gaffer } from "../gaffer.ts";
 import { Spend } from "../spend.ts";
 import { LocalStorage, readJson, writeJson } from "../storage.ts";
@@ -40,7 +40,7 @@ function fakeEngine(solving: () => Promise<unknown> = async () => {}, deadline =
     await Promise.race([solving(), new Promise((_, stop) => signal?.addEventListener("abort", () => stop(signal.reason)))]);
     return structuredClone(PLANS);
   };
-  return { calls, engine: oneSolveAtATime(answer as Engine) };
+  return { calls, engine: takeTurns(answer as Engine) };
 }
 
 const use = (ask: Ask, name: string, input: object) => ask.tools.find((t) => t.name === name)!.execute("call", input as never, undefined, undefined, undefined as never);
