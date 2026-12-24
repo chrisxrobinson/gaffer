@@ -55,7 +55,9 @@ export type Turn = {
 export type Session = { id: string; team: number; name: string; gameweek?: number; deadline?: string; fetched_at?: string; news?: ClubNews[]; turns: Turn[] };
 export type Summary = Pick<Session, "id" | "team" | "name" | "gameweek" | "deadline"> & { title: string; state: Turn["state"]; advised: boolean };
 export type Result = { team: number; gameweek: number; headline: string; session?: string; points: { recommended: number; actual: number; unchanged: number } };
-export type Home = { sessions: Summary[]; results: Result[]; spent: number; limit: number };
+export type Home = { sessions: Summary[]; results: Result[]; spent: number; month: number; limit: number };
+/** What is known about the coming gameweek before asking anything, from the last time this team was looked at. */
+export type Coming = Pick<Plans, "gameweek" | "deadline" | "free_transfers" | "bank" | "squad" | "players"> & { chips: { chip: Chip; until: number }[] };
 
 /** Plans are known as 1A, 1B, 2A and so on: which answer, then which plan in it. */
 export function findPlan(turns: Turn[], id: string) {

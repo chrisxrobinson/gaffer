@@ -17,13 +17,15 @@ const loginPage = (message = "") => `<!doctype html>
 <title>Log in · Gaffer</title>
 <style>
 * { box-sizing: border-box; margin: 0; font: inherit }
-body { font: 16px/1.4 system-ui, sans-serif; min-height: 100vh; display: grid; place-items: center }
-form { width: min(20rem, 100vw - 2rem); display: grid; gap: 12px }
-h1 { font-size: 32px; font-weight: 600 }
+:root { color-scheme: light dark; --ink: light-dark(#15191b, #eceeee); --paper: light-dark(#fff, #14181a) }
+body { font: 17px/1.45 "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--paper); min-height: 100vh; display: grid; place-items: center }
+form { width: min(20rem, 100vw - 2.5rem); display: grid; gap: 14px }
+h1 { font-size: 34px; font-weight: 700; letter-spacing: -.03em }
 label { display: grid; gap: 6px }
-input, button { border: 1px solid #111; border-radius: 0; background: #fff; color: #111; padding: 10px }
-button { background: #111; color: #fff; cursor: pointer }
-p { color: #a40000 }
+input, button { border: 1.5px solid var(--ink); border-radius: 0; background: none; color: inherit; padding: 12px }
+button { background: var(--ink); color: var(--paper); font-weight: 600; cursor: pointer }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px }
+p { color: light-dark(#b3261e, #ff9c8f) }
 </style>
 <main><form method="post" action="/login">
 <h1>Gaffer</h1>
@@ -120,6 +122,7 @@ export function createApp(gaffer: Gaffer, auth: Auth, dist: string) {
   });
 
   app.get(`/api/teams/${TEAM}`, async (c) => c.json(await gaffer.team(Number(c.req.param("team")))));
+  app.get(`/api/teams/${TEAM}/coming`, async (c) => c.json((await gaffer.coming(Number(c.req.param("team")))) ?? null));
   app.put(`/api/teams/${TEAM}`, async (c) => {
     const changes = wishes(await json(c));
     if (!changes) return c.json({ error: "Those settings don't make sense" }, 400);

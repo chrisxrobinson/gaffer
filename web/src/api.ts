@@ -9,15 +9,16 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
   return result;
 }
 
-/** Runs something the user asked for, and keeps what went wrong to show them. */
+/** Runs something the user asked for, says whether it worked, and keeps what went wrong to show them. */
 export function useAction() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const act = async (work: () => Promise<unknown>) => {
     setBusy(true);
     setError("");
-    await work().catch((e: Error) => setError(e.message));
+    const worked = await work().then(() => true, (e: Error) => (setError(e.message), false));
     setBusy(false);
+    return worked;
   };
   return { error, busy, act };
 }
@@ -56,4 +57,16 @@ export const usePath = () => useSyncExternalStore(subscribe, () => location.path
 export function go(path: string) {
   history.pushState(null, "", path);
   dispatchEvent(new PopStateEvent("popstate"));
+}
+
+const TEAM = "gaffer-team";
+/** The team this browser asks about. */
+export function useTeam() {
+  const [team, setTeam] = useState(Number(localStorage.getItem(TEAM)) || undefined);
+  const change = (id?: number) => {
+    if (id) localStorage.setItem(TEAM, String(id));
+    else localStorage.removeItem(TEAM);
+    setTeam(id);
+  };
+  return [team, change] as const;
 }

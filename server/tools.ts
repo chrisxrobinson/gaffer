@@ -184,7 +184,7 @@ export function tools(work: Work): Tool[] {
 
     tool("recommend", "Give the manager your recommendation. The app shows the plan's transfers, line-up, captain, chips and figures itself, so write only the reasoning.",
       Type.Object({
-        plan: Type.String({ description: "Plan id, such as 1A" }), headline: Type.String({ description: "The advice in one sentence" }),
+        plan: Type.String({ description: "Plan id, such as 1A" }), headline: Type.String({ description: "The advice in one sentence of at most ten words: the main move or chip, and the captain" }),
         reasons: Type.Array(Type.Object({ about: Type.String({ description: "The move, captain or chip" }), why: Type.String({ description: "One or two sentences" }) }), { minItems: 1, maxItems: 6 }),
         watch: Type.Array(Type.String(), { maxItems: 3, description: "What could change this before the deadline" }),
       }),

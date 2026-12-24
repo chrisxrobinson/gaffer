@@ -34,9 +34,9 @@ A recommendation takes about two minutes and costs about 25 US cents, most of it
 
 - **Ask it anything about your team.** "What if I keep Haaland?", "Play my Wildcard in gameweek 20", "Who is the best midfielder under £7m?"
 - **Tell it what FPL doesn't show.** "I have two free transfers left", "I've already sold Saka for Palmer". It remembers for that gameweek.
-- **Tell it what you always want.** "Never sell Salah from now on." You can see and change these under "Standing wishes" on the first page.
+- **Tell it what you always want.** "Never sell Salah from now on." You can see and change these on the "Your team" page.
 - **It plans every chip,** and says whether each one is played, kept or let go.
-- **It marks its own advice.** Once a gameweek is over, the first page compares its last advice before the deadline with your team and with doing nothing.
+- **It marks its own advice.** Once a gameweek is over, "Your team" compares its last advice before the deadline with your team and with doing nothing.
 - **It reads team news** for the clubs that matter to your plans, and shows the quotation, date and link behind every change it makes to a player's expected minutes. If you know better, say so and it plans again.
 - **Reading the news hasn't made its forecasts of minutes any better than FPL's own injury flags.** Over 11 past gameweeks, both were 14 minutes out on average for players with a report, and the difference between them was 0.0 minutes (95% interval: 0.7 worse to 0.6 better). What it adds is reports you can open and warnings about rest, which FPL doesn't flag. Some reports are wrong, so open the link before acting on one.
 
