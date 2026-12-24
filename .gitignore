@@ -1,16 +1,21 @@
 node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+.hypothesis/
 .DS_Store
 .env
 .env.*
-secrets/
 *.key
-dist/
-coverage/
-__pycache__/
-*.pyc
-.venv/
-.pytest_cache/
-evals/results/*.jsonl
+*.pem
+secrets/
 
-# Third-party history for backtests (tools/fetch_history.py); never committed
+# Sessions, and other people's match data, which isn't ours to publish
 var/
+
+# Plans, prompts and prototypes stay on this machine
+.planning/
+prompts/
+dev-docs/
+.claude/
