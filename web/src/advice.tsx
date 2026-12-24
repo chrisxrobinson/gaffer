@@ -48,9 +48,6 @@ export function Advice({ words, answer, plan }: { words: Recommendation; answer:
 
       <section>
         <h3>The next {plan.weeks.length} weeks, {Math.round(plan.total)} points</h3>
-        <ol className="strip">
-          {plan.weeks.map((w) => <li key={w.gameweek}><b>{w.gameweek}</b><strong>{w.chip && CHIPS[w.chip]}</strong><span>{w.points}</span>{name(w.captain)}</li>)}
-        </ol>
         <table>
           <thead className="unseen"><tr><th>Gameweek</th><th>Plan</th><th>Points</th></tr></thead>
           <tbody>

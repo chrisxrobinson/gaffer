@@ -92,12 +92,6 @@ th, td { text-align: left; padding: 8px 12px 8px 0; border-top: 1px solid var(--
 thead th { border: 0 }
 th { color: var(--dim) }
 tr > :last-child { text-align: right; padding-right: 0 }
-.strip { list-style: none; padding: 0; margin-bottom: 22px; display: grid; grid-template-columns: repeat(6, 1fr); border: solid var(--line); border-width: 1px 0 }
-.strip li { padding: 9px 6px 10px 10px; border-left: 1px solid var(--line); font-size: 14px; line-height: 1.25; overflow-wrap: anywhere }
-.strip li:first-child { border-left: 0; background: var(--wash) }
-.strip b { display: block; font-size: 21px }
-.strip strong { display: block; min-height: 2.5em }
-.strip span { display: block; font-weight: 600 }
 
 .line { display: flex; flex-wrap: wrap; align-items: end; gap: 12px }
 label { display: grid; gap: 5px }
@@ -134,8 +128,5 @@ input[type=checkbox] { accent-color: var(--ink) }
   .swap { grid-template-columns: 1fr; gap: 14px }
   .swap.few { grid-template-columns: 1fr 1fr }
   .swap:not(.few) .players { grid-template-columns: repeat(5, 1fr) }
-  .strip { grid-template-columns: repeat(3, 1fr) }
-  .strip li:nth-child(4) { border-left: 0 }
-  .strip li:nth-child(n + 4) { border-top: 1px solid var(--line) }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important } }
