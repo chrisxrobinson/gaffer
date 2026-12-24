@@ -1,86 +1,85 @@
-import { CHIPS, type Change, type ChipPlan, type Plan, type Plans, type Recommendation } from "../../server/types.ts";
+import { CHIPS, type Change, type ChipPlan, type Plan, type Plans, type Recommendation, type Week } from "../../server/types.ts";
+import { PlayerShirt, TeamSheet } from "./kit.tsx";
+import { list, million, sentence, when } from "./words.ts";
 
-const million = (tenths: number) => `£${(tenths / 10).toFixed(1)}m`;
+const FEW = 3;
+const count = (n: number, thing: string) => `${n || "no"} ${thing}${n === 1 ? "" : "s"}`;
 
 /** The recommendation. Every name and figure comes from the plan, and only the headline, reasons and warnings are Claude's. */
 export function Advice({ words, answer, plan }: { words: Recommendation; answer: Plans; plan: Plan }) {
-  const [now] = plan.weeks;
+  const now = plan.weeks[0]!;
   const player = (id: number) => answer.players[id]!;
   const name = (id: number) => player(id).name;
-  const row = (id: number, role = "") => {
-    const p = player(id);
-    return (
-      <tr key={id}>
-        <td>{p.name}{role && <strong> {role}</strong>}{p.news && <small> {p.news}</small>}</td><td>{p.position}</td><td>{p.club}</td><td>{p.fixtures[now!.gameweek]!.join(", ") || "No match"}</td>
-        <td>{p.points[now!.gameweek]}</td>
-      </tr>
-    );
-  };
-  const changes = (w: Plan["weeks"][number]) => w.transfers.map((t) => `${name(t.out)} to ${name(t.in)}`).join(", ");
+  const news = new Set(now.transfers.map((t) => t.in));
+  const moves = ({ transfers }: Week) => (transfers.length > FEW ? count(transfers.length, "change") : list(transfers.map((t) => `${name(t.out)} to ${name(t.in)}`)) || "No changes");
+  const facts = [
+    ...(now.chip ? [CHIPS[now.chip]] : []), count(now.transfers.length, "transfer"), ...(now.hits ? [`${now.hits * 4} points paid for extra transfers`] : []),
+    `${name(now.captain)} captain`,
+  ];
   return (
-    <section className="advice">
+    <>
       <h2>{words.headline}</h2>
-      {now!.chip && <p><strong>Play your {CHIPS[now!.chip]}.</strong></p>}
-      {now!.transfers.length ? (
-        <ul>{now!.transfers.map((t) => <li key={t.out}>Out: {name(t.out)}. In: <strong>{name(t.in)}</strong> ({player(t.in).club}, {million(player(t.in).price)})</li>)}</ul>
-      ) : <p>No transfers.</p>}
-      <p>{now!.hits > 0 && `${now!.hits} hit${now!.hits > 1 ? "s" : ""}. `}{million(now!.bank)} left in the bank. {now!.points} projected points this week, {plan.total} over {plan.weeks.length} weeks.</p>
-      {!plan.solved && <p className="ended">The solver ran out of time, so this only picks a line-up from the current squad.</p>}
+      <p className="lead">{sentence(facts.join(", "))}.</p>
+      {!plan.solved && <p className="warn">The planner ran out of time, so this only picks a line-up from your squad.</p>}
+      {answer.notes.map((note) => <p key={note} className="warn">{note}</p>)}
 
-      <h3>Why</h3>
-      <dl>{words.reasons.map((r, n) => <div key={n}><dt>{r.about}</dt><dd>{r.why}</dd></div>)}</dl>
-      {!!words.watch.length && <><h3>Before the deadline, watch</h3><ul>{words.watch.map((w) => <li key={w}>{w}</li>)}</ul></>}
+      {!!now.transfers.length && (
+        <section className={`swap ${now.transfers.length > FEW ? "" : "few"}`}>
+          <div className="out"><h3>Out</h3><ul className="players">{now.transfers.map((t) => <PlayerShirt key={t.out} player={player(t.out)} />)}</ul></div>
+          <div><h3>In</h3><ul className="players">{now.transfers.map((t) => <PlayerShirt key={t.in} player={player(t.in)}>{million(player(t.in).price)}</PlayerShirt>)}</ul></div>
+          <p>{million(now.bank)} left in the bank.</p>
+        </section>
+      )}
 
-      {!!answer.changes?.length && <><h3>News behind this</h3><ul>{answer.changes.map((c, n) => <li key={n}><News {...c} /></li>)}</ul></>}
+      <section>
+        <h3>Line-up, {now.points} projected points</h3>
+        <TeamSheet ids={now.xi} bench={now.bench} players={answer.players} draw={(id) => (
+          <PlayerShirt key={id} player={player(id)} mark={id === now.captain ? "C" : id === now.vice ? "V" : undefined}>
+            {player(id).points[now.gameweek]!.toFixed(1)}{news.has(id) && ", new"}{player(id).news && <em>, doubt</em>}
+          </PlayerShirt>
+        )} />
+      </section>
 
-      <h3>Line-up</h3>
-      <div className="wide">
+      <section><h3>Why</h3><dl>{words.reasons.map((r, n) => <div key={n}><dt>{r.about}</dt><dd>{r.why}</dd></div>)}</dl></section>
+
+      {!!answer.changes?.length && <section><h3>News that changed the plan</h3><ul className="plain">{answer.changes.map((c, n) => <News key={n} {...c} />)}</ul></section>}
+
+      {!!words.watch.length && <section><h3>Before {when(answer.deadline)}</h3><ul>{words.watch.map((w) => <li key={w}>{w}</li>)}</ul></section>}
+
+      <section>
+        <h3>The next {plan.weeks.length} weeks, {Math.round(plan.total)} points</h3>
         <table>
-          <thead><tr><th>Player</th><th>Position</th><th>Club</th><th>Match</th><th>Points</th></tr></thead>
-          <tbody>{now!.xi.map((id) => row(id, id === now!.captain ? "captain" : id === now!.vice ? "vice-captain" : ""))}</tbody>
-          <tbody><tr><th colSpan={5}>Bench, in order</th></tr>{now!.bench.map((id) => row(id))}</tbody>
-        </table>
-      </div>
-
-      {!!plan.chips.length && <><h3>Chips</h3><ul>{plan.chips.map((c) => <li key={c.chip + c.until}>{chipLine(c)}</li>)}</ul></>}
-
-      <h3>The weeks ahead</h3>
-      <div className="wide">
-        <table>
-          <thead><tr><th>Gameweek</th><th>Transfers</th><th>Captain</th><th>Points</th></tr></thead>
+          <thead className="unseen"><tr><th>Gameweek</th><th>Plan</th><th>Points</th></tr></thead>
           <tbody>
             {plan.weeks.map((w) => (
-              <tr key={w.gameweek}><td>{w.gameweek}</td><td>{w.chip && <strong>{CHIPS[w.chip]}{w.transfers.length ? ": " : ""}</strong>}{changes(w) || (w.chip ? "" : "None")}</td><td>{name(w.captain)}</td><td>{w.points}</td></tr>
+              <tr key={w.gameweek}><th scope="row">GW{w.gameweek}</th><td>{w.chip && <strong>{CHIPS[w.chip]}. </strong>}{moves(w)}. {name(w.captain)} captain.</td><td>{w.points}</td></tr>
             ))}
           </tbody>
         </table>
-      </div>
-
-      <h3>The other plans</h3>
-      <ul>
-        {answer.plans.filter((p) => p !== plan).map((p) => {
-          const [first] = p.weeks;
-          return <li key={p.id}>{p.label}: {first!.chip && `${CHIPS[first!.chip]}, `}{changes(first!) || "no transfers"}. {level(p.behind - plan.behind)}</li>;
-        })}
-      </ul>
-      {!!answer.notes.length && <><h3>Notes</h3><ul>{answer.notes.map((n) => <li key={n}>{n}</li>)}</ul></>}
-    </section>
+        {plan.chips.filter((c) => c.action === "drop").map((c) => <p key={c.chip + c.until}>{dropped(c)}</p>)}
+        {answer.plans.length > 1 && (
+          <details>
+            <summary>Other plans</summary>
+            <ul>{answer.plans.filter((p) => p !== plan).map((p) => <li key={p.id}>{p.label}. {level(p.behind - plan.behind)}</li>)}</ul>
+          </details>
+        )}
+      </section>
+    </>
   );
 }
 
-const News = ({ player, minutes, before, why, reports, said }: Change) => (
-  <>
-    <strong>{player}</strong>: expected minutes {Object.entries(minutes).map(([gw, m]) => `${gw === "every week" ? gw : `GW${gw}`} ${before ? `${before[gw]} → ` : ""}${m}`).join(", ")}. {said ? <>You said: “{said}”</> : why}
-    {!!reports?.length && <ul>{reports.map((r, n) => (
-      <li key={n}>{r.said_by}: “{r.quote}” <a href={r.url} target="_blank" rel="noreferrer">{r.source}, {new Date(r.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}</a></li>
-    ))}</ul>}
-  </>
-);
+const News = ({ player, minutes, before, why, reports, said }: Change) => {
+  const weeks = Map.groupBy(Object.keys(minutes), (gw) => `${before ? `${before[gw]} to ` : ""}${minutes[gw]}`);
+  const changes = [...weeks].map(([change, gws]) => `${change} ${gws[0] === "every week" ? gws[0] : `in gameweek${gws.length > 1 ? "s" : ""} ${list(gws)}`}`);
+  return (
+    <li>
+      <strong>{player}</strong>, expected minutes {list(changes)}. {said ? <>You said “{said}”.</> : why}
+      {reports?.map((r, n) => (
+        <blockquote key={n}>“{r.quote}” <cite>{r.said_by !== r.source && `${r.said_by}, `}<a href={r.url} target="_blank" rel="noreferrer">{r.source}</a>, {new Date(r.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}</cite></blockquote>
+      ))}
+    </li>
+  );
+};
 
 const level = (behind: number) => (Math.abs(behind) <= 2 ? "About level." : `${Math.abs(behind).toFixed(1)} points ${behind > 0 ? "worse" : "better"}.`);
-
-function chipLine({ chip, from, until, action, gameweek, gain }: ChipPlan) {
-  if (action === "play") return `${CHIPS[chip]}: play in gameweek ${gameweek}, worth about ${gain} points.`;
-  if (action === "drop") return `${CHIPS[chip]}: let it go. It expires after gameweek ${until}, and nothing it could do is worth another chip's week.`;
-  return `${CHIPS[chip]}: keep it. It can be played ${from > 19 ? `from gameweek ${from} ` : ""}until gameweek ${until}, and should be worth about ${gain} points.`;
-}
+const dropped = ({ chip, until }: ChipPlan) => `Your ${CHIPS[chip]} goes unused. It expires after gameweek ${until}, and nothing it could do is worth another chip's week.`;

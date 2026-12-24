@@ -6,7 +6,7 @@ import type { Reporter } from "./reporter.ts";
 import { readJson, writeJson, type Storage } from "./storage.ts";
 import type { Spend } from "./spend.ts";
 import { brief, planCount, solve, SYSTEM, tools, type Work } from "./tools.ts";
-import { findPlan, type Home, type Result, type Session, type Summary, type Team, type Turn } from "./types.ts";
+import { findPlan, type Coming, type Home, type Result, type Session, type Summary, type Team, type Turn } from "./types.ts";
 
 type Snapshot = { fetched_at: string; entry: { name: string }; bootstrap: { events: { id: number; is_next: boolean; deadline_time: string }[] }; live: Record<string, unknown>; odds: { season: number } };
 type Listener = (event: { session: Session } | { said: string }) => void;
@@ -56,7 +56,7 @@ export class Gaffer {
     }
     this.scoring ??= this.score(ids).catch(console.error).finally(() => (this.scoring = undefined));
     const sessions = ids.reverse().flatMap((id) => this.summaries.get(id) ?? []);
-    return { sessions, results: results.sort((a, b) => b.gameweek - a.gameweek), spent: await this.spend.load(), limit: this.spend.limit };
+    return { sessions, results: results.sort((a, b) => b.gameweek - a.gameweek), spent: await this.spend.load(), month: this.spend.month, limit: this.spend.limit };
   }
 
   private async summarise(id: string) {
@@ -95,6 +95,15 @@ export class Gaffer {
 
   async saveTeam(id: number, changes: Partial<Team> = {}) {
     await writeJson(this.storage, `teams/${id}.json`, Object.assign(await this.team(id), changes));
+  }
+
+  async coming(id: number): Promise<Coming | undefined> {
+    const { snapshot } = await this.team(id);
+    const first = snapshot && (await this.session(snapshot))?.turns.flatMap((t) => t.plans)[0];
+    if (!first || Date.parse(first.deadline) < Date.now()) return undefined;
+    const { gameweek, deadline, free_transfers, bank, squad, players } = first;
+    const chips = first.plans[0]!.chips.filter((c) => c.from <= gameweek);
+    return { gameweek, deadline, free_transfers, bank, squad, players: Object.fromEntries(squad.map((p) => [p, players[p]!])), chips: chips.map(({ chip, until }) => ({ chip, until })) };
   }
 
   // --- Running

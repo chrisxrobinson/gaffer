@@ -12,7 +12,7 @@ import { Gaffer } from "../gaffer.ts";
 import { genuine, pageDate, type Found, type Reporter } from "../reporter.ts";
 import { Spend } from "../spend.ts";
 import { LocalStorage, readJson, writeJson } from "../storage.ts";
-import type { Club, Home, Plans, Result, Session, Team } from "../types.ts";
+import type { Club, Coming, Home, Plans, Result, Session, Team } from "../types.ts";
 
 const DEADLINE = "2099-01-01T10:00:00Z";
 const player = (n: number) => ({ name: `Player ${n}`, club: "ARS", position: "MID", price: 50 + n, owned_by: 1, news: "", minutes: 80, points: { 7: n, 8: n }, fixtures: { 7: ["MUN (H)"], 8: [] } });
@@ -156,10 +156,15 @@ test("the day's spending is kept through a restart, and shared by everyone runni
     ask.said("Yes");
     return "";
   };
-  const { root, gaffer } = await world({ agent, limit: 0.5 });
+  const { root, storage, gaffer } = await world({ agent, limit: 0.5 });
   await finished(gaffer, await gaffer.start(1, "Hello"));
+  const today = new Date().toISOString();
+  const earlier = `${today.slice(0, 8)}${today.slice(8, 10) === "01" ? "02" : "01"}`;
+  await writeJson(storage, `spend/${earlier}.json`, 0.4);
+  await writeJson(storage, "spend/2020-01-01.json", 5);
   const again = (await world({ agent, limit: 0.5, root })).gaffer;
-  assert.equal((await again.home()).spent, 0.3);
+  const { spent, month } = await again.home();
+  assert.deepEqual([spent, Number(month.toFixed(2))], [0.3, 0.7]);
   await finished(again, await again.start(1, "Hello"));
   assert.deepEqual(asked, [true, false]);
 });
@@ -318,6 +323,10 @@ test("the API needs a login, checks what it is sent, and follows a session", asy
   assert.equal((await send("/api/teams/1", "PUT", wishes)).status, 200);
   assert.equal((await send("/api/teams/1", "PUT", { ...wishes, save: ["nonsense"] })).status, 400);
   assert.deepEqual(((await (await send("/api/teams/1")).json()) as Team).keep, ["Haaland"]);
+
+  const coming = (await (await send("/api/teams/1/coming")).json()) as Coming;
+  assert.deepEqual([coming.gameweek, Object.keys(coming.players).map(Number)], [7, coming.squad]);
+  assert.equal(await (await send("/api/teams/2/coming")).json(), null);
 
   assert.equal((await send(`/api/sessions/${id}`, "DELETE")).status, 200);
   assert.equal((await send(`/api/sessions/${id}`)).status, 404);

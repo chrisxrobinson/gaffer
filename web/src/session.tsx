@@ -1,72 +1,86 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { findPlan, type Session, type Turn } from "../../server/types.ts";
-import { api, go, useAction, useSession } from "./api.ts";
 import { Advice } from "./advice.tsx";
-
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+import { api, go, useAction, useSession } from "./api.ts";
+import { Ask } from "./ask.tsx";
+import { duration, when } from "./words.ts";
 
 export function SessionPage({ id }: { id: string }) {
   const { session, said, gone } = useSession(id);
   const { error, busy, act } = useAction();
-  const [ask, setAsk] = useState("");
   const last = session?.turns.at(-1);
-  if (gone) return <p>There is no such session.</p>;
-  if (!session || !last) return <p>Loading…</p>;
+  const turns = session?.turns.length ?? 0;
+  const shown = useRef(0);
+  useEffect(() => {
+    if (shown.current && turns > shown.current) document.querySelector("article:last-of-type")?.scrollIntoView();
+    shown.current = turns;
+  }, [turns]);
+  if (gone) return <div className="page"><h1>There is no such session.</h1></div>;
+  if (!session || !last) return <div className="page" aria-busy="true" />;
 
   const running = last.state === "running";
   const post = (path: string, body?: unknown) => act(() => api(`/api/sessions/${id}/${path}`, "POST", body));
-  const send = (e: FormEvent) => {
-    e.preventDefault();
-    void post("ask", { ask }).then(() => setAsk(""));
-  };
   const remove = () => confirm("Delete this session?") && void act(async () => {
     await api(`/api/sessions/${id}`, "DELETE");
     go("/");
   });
   return (
     <>
-      <header>
-        <h1>{session.name}{session.gameweek && `, gameweek ${session.gameweek}`}</h1>
-        {session.deadline && <small>Deadline {when(session.deadline)}. Data from {when(session.fetched_at!)}: start a new session for the latest.</small>}
-      </header>
-      {session.turns.map((turn) => <TurnView key={turn.at} turn={turn} session={session} said={turn === last ? said : undefined} />)}
-      {running
-        ? <button onClick={() => post("stop")} disabled={busy}>Stop</button>
-        : <>
-            {last.state !== "done" && <button onClick={() => post("again")} disabled={busy}>Run again</button>}
-            <form onSubmit={send} className="stack">
-              <label>Ask a follow-up <textarea value={ask} onChange={(e) => setAsk(e.target.value)} rows={2} required maxLength={2000} placeholder="What if I keep my Wildcard?" /></label>
-              <button disabled={busy}>Ask</button>
-            </form>
+      <div className="page">
+        <h1 className="unseen">{session.name}{session.gameweek && `, gameweek ${session.gameweek}`}</h1>
+        {session.turns.map((turn) => <TurnView key={turn.at} turn={turn} session={session} said={turn === last ? said : undefined} />)}
+        {!running && last.state !== "done" && <p className="again"><button className="solid" onClick={() => post("again")} disabled={busy}>Run again</button></p>}
+        <p role="alert">{error}</p>
+        {!running && (
+          <footer>
+            {session.fetched_at && <>Prices and squad are from {when(session.fetched_at)}. Start a new session for the latest. </>}
             <button className="link" onClick={remove} disabled={busy}>Delete this session</button>
-          </>}
-      <p role="alert">{error}</p>
+          </footer>
+        )}
+      </div>
+      <p className="unseen" role="status">{running ? last.steps.at(-1) : last.state === "done" ? "Gaffer has answered" : ""}</p>
+      <Ask onAsk={(ask) => post("ask", { ask })} onStop={running ? () => void post("stop") : undefined} busy={busy} />
     </>
   );
 }
 
 const ENDED: Partial<Record<Turn["state"], string>> = {
-  interrupted: "Gaffer stopped while this was running, so there is no answer. You can run it again.",
+  interrupted: "Gaffer stopped while it was working on this, so there is no answer.",
   stopped: "You stopped this before it finished.",
   failed: "This didn't work.",
 };
 
 function TurnView({ turn, session, said }: { turn: Turn; session: Session; said?: string }) {
-  const running = turn.state === "running";
   const found = turn.recommendation && findPlan(session.turns, turn.recommendation.plan);
+  const text = (said ?? turn.text).trim();
+  const plans = turn.plans.reduce((sum, p) => sum + p.plans.length, 0);
+  const steps = turn.steps.map((step, n) => <li key={n}>{step}</li>);
   return (
-    <article aria-busy={running}>
-      <p className="ask">{turn.ask}</p>
-      <details open={running}>
-        <summary>{running ? <Elapsed since={turn.at} /> : `${turn.steps.length} steps, ${turn.seconds ?? 0} seconds, $${turn.usd.toFixed(3)}`}</summary>
-        <ol>{turn.steps.map((step, n) => <li key={n}>{step}</li>)}</ol>
-      </details>
-      {(said || turn.text) && <p className="said">{(said ?? turn.text).trim()}</p>}
+    <article aria-busy={turn.state === "running"}>
+      <p className="me">{turn.ask}</p>
+      {turn.state === "running" ? (
+        <>
+          <ol className="steps">{steps}</ol>
+          <p className="dim"><Elapsed since={turn.at} />. You can close this page. The answer will be here when you come back.</p>
+        </>
+      ) : (
+        <details>
+          <summary>{turn.state !== "done" ? "How far it got" : `${plans ? `Compared ${plans} plan${plans === 1 ? "" : "s"}` : "Answered"} in ${duration(turn.seconds ?? 0)}`}</summary>
+          <ol>{steps}</ol>
+          {found && text && <p className="said">{text}</p>}
+        </details>
+      )}
+      {!found && text && <Said text={text} />}
       {found && <Advice words={turn.recommendation!} {...found} />}
-      {ENDED[turn.state] && <p className="ended">{ENDED[turn.state]} {turn.error}</p>}
+      {ENDED[turn.state] && <p className="warn">{ENDED[turn.state]} {turn.error}</p>}
     </article>
   );
 }
+
+/** Claude's words, with the bold it sometimes uses. */
+const Said = ({ text }: { text: string }) => (
+  <p className="said">{text.split(/\*\*(.+?)\*\*/).map((part, n) => (n % 2 ? <strong key={n}>{part}</strong> : part))}</p>
+);
 
 function Elapsed({ since }: { since: string }) {
   const [now, setNow] = useState(Date.now);
@@ -74,5 +88,5 @@ function Elapsed({ since }: { since: string }) {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  return <>Working, {Math.max(0, Math.round((now - Date.parse(since)) / 1000))} seconds</>;
+  return <>{duration(Math.max(0, Math.round((now - Date.parse(since)) / 1000)))} so far</>;
 }
