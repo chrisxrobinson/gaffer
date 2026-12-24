@@ -95,7 +95,19 @@ Every plan is checked against FPL's rules by separate code (`check.py`) before i
 | `news/<season>/<gameweek>/` | Every sweep of a club's news, and the minutes then played |
 | `spend/<day>.json` | What Claude cost |
 
+These are files in a folder, or blobs in Azure.
+
 There is one password for everyone. Its hash signs the login cookie, so changing it logs everyone out.
+
+## On Azure
+
+`infra/` describes one container, which sleeps when nobody has used it for five minutes, and a private storage account that only it and you can read.
+
+- There is never more than one copy of the container, because running sessions, the spending limit and the count of wrong passwords are in memory.
+- The page asks the server for nothing unless something is running, so a tab left open lets it sleep.
+- Closing the tab during a run is safe, because a run is shorter than those five minutes.
+- The container signs in to storage as itself, so there is no storage key.
+- Images come from GitHub's registry and are public. `.dockerignore` lists what may go in, and leaves out everything else.
 
 ## Checks
 

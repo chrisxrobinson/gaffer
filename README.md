@@ -42,6 +42,26 @@ A recommendation takes about two minutes and costs about 25 US cents, most of it
 
 Projections are estimates. Plans within about two points of each other are level.
 
+## Put it on Azure
+
+This puts Gaffer on a private web address for you and a few friends, who share the password and type their own team IDs. It sleeps five minutes after the last visit, and the first visit after that takes longer while it wakes.
+
+You need an [Azure](https://azure.microsoft.com) subscription, [`az`](https://learn.microsoft.com/cli/azure/install-azure-cli), signed in with `az login`, [Terraform](https://developer.hashicorp.com/terraform/install), and the same `.env` as above. A free trial allows only one Container Apps environment, so if something else uses it, move the subscription to pay-as-you-go first.
+
+Every merge to `main` builds an image on GitHub. The first one is private: open it under Packages on your GitHub profile and make it public, once. It holds only what is in this repository.
+
+```bash
+make plan
+```
+
+```bash
+make deploy
+```
+
+`make deploy` shows what it will create and asks first. Then `make open` opens the site, `make logs` and `make cost` say how it is doing, and `make backup` copies every session to `var/backup`. `make restore FROM=var/data` copies the sessions on this computer to Azure. `make destroy` takes a backup, then deletes everything after asking.
+
+Terraform keeps its record of what it created in `~/.config/gaffer`. It holds the password hash and the API key, so don't share it, and don't lose it: without it, `make destroy` can't find anything.
+
 ## Settings
 
 These go in `.env`. Only the first two are needed.
@@ -53,6 +73,7 @@ These go in `.env`. Only the first two are needed.
 | `GAFFER_DAILY_USD` | The most Claude and its web searches may cost in a day, for everyone together. 2 by default |
 | `GAFFER_MODEL` | `claude-sonnet-5-6` by default |
 | `GAFFER_DATA_DIR` | Where sessions are kept. `var/data` by default |
+| `GAFFER_STORAGE_URL` | An Azure Blob container to keep sessions in instead. `make deploy` sets it |
 | `GAFFER_WORKERS` | Processors a solve may use. Up to 4 by default |
 | `HOST`, `PORT` | `127.0.0.1` and 8090 by default |
 

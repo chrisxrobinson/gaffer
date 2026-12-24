@@ -14,6 +14,11 @@ secrets/
 # Sessions, and other people's match data, which isn't ours to publish
 var/
 
+# Terraform's downloads. Its state is kept outside the repository
+.terraform/
+*.tfstate*
+*.tfplan
+
 # Plans, prompts and prototypes stay on this machine
 .planning/
 prompts/

@@ -49,11 +49,10 @@ export class Gaffer {
 
   async home(): Promise<Home> {
     const ids = await this.storage.list("sessions");
-    for (const id of ids) if (!this.summaries.has(id)) await this.summarise(id);
-    const results: Result[] = [];
-    for (const team of await this.storage.list("results")) {
-      for (const file of await this.storage.list(`results/${team}`)) results.push((await readJson<Result>(this.storage, `results/${team}/${file}`))!);
-    }
+    await Promise.all(ids.map((id) => this.summaries.has(id) || this.summarise(id)));
+    const teams = await this.storage.list("results");
+    const files = await Promise.all(teams.map(async (team) => (await this.storage.list(`results/${team}`)).map((file) => `results/${team}/${file}`)));
+    const results = await Promise.all(files.flat().map(async (file) => (await readJson<Result>(this.storage, file))!));
     this.scoring ??= this.score(ids).catch(console.error).finally(() => (this.scoring = undefined));
     const sessions = ids.reverse().flatMap((id) => this.summaries.get(id) ?? []);
     return { sessions, results: results.sort((a, b) => b.gameweek - a.gameweek), spent: await this.spend.load(), month: this.spend.month, limit: this.spend.limit };
