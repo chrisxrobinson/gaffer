@@ -39,8 +39,17 @@ export type Ask = {
 /** Runs until Claude has nothing more to do, and returns the conversation so far. */
 export type Agent = (ask: Ask) => Promise<string>;
 
+const catalogue = () => ModelRuntime.create({ authPath: join(NONE, "auth.json"), modelsPath: null, modelsStorePath: join(NONE, "models.json"), refreshOnCreate: false });
+
+/** Dollars per million tokens. */
+export async function prices(modelId: string) {
+  const found = (await catalogue()).getModel("anthropic", modelId);
+  if (!found) throw new Error(`There is no model called ${modelId}.`);
+  return found.cost;
+}
+
 export async function claude(key: string, modelId: string): Promise<Agent> {
-  const runtime = await ModelRuntime.create({ authPath: join(NONE, "auth.json"), modelsPath: null, modelsStorePath: join(NONE, "models.json"), refreshOnCreate: false });
+  const runtime = await catalogue();
   await runtime.setRuntimeApiKey("anthropic", key);
   const found = runtime.getModel("anthropic", modelId);
   if (!found) throw new Error(`There is no model called ${modelId}. Check GAFFER_MODEL.`);

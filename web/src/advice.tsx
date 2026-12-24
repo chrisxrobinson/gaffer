@@ -1,4 +1,4 @@
-import { CHIPS, type ChipPlan, type Plan, type Plans, type Recommendation } from "../../server/types.ts";
+import { CHIPS, type Change, type ChipPlan, type Plan, type Plans, type Recommendation } from "../../server/types.ts";
 
 const million = (tenths: number) => `£${(tenths / 10).toFixed(1)}m`;
 
@@ -30,6 +30,8 @@ export function Advice({ words, answer, plan }: { words: Recommendation; answer:
       <h3>Why</h3>
       <dl>{words.reasons.map((r, n) => <div key={n}><dt>{r.about}</dt><dd>{r.why}</dd></div>)}</dl>
       {!!words.watch.length && <><h3>Before the deadline, watch</h3><ul>{words.watch.map((w) => <li key={w}>{w}</li>)}</ul></>}
+
+      {!!answer.changes?.length && <><h3>News behind this</h3><ul>{answer.changes.map((c, n) => <li key={n}><News {...c} /></li>)}</ul></>}
 
       <h3>Line-up</h3>
       <div className="wide">
@@ -65,6 +67,15 @@ export function Advice({ words, answer, plan }: { words: Recommendation; answer:
     </section>
   );
 }
+
+const News = ({ player, minutes, before, why, reports, said }: Change) => (
+  <>
+    <strong>{player}</strong>: expected minutes {Object.entries(minutes).map(([gw, m]) => `${gw === "every week" ? gw : `GW${gw}`} ${before ? `${before[gw]} → ` : ""}${m}`).join(", ")}. {said ? <>You said: “{said}”</> : why}
+    {!!reports?.length && <ul>{reports.map((r, n) => (
+      <li key={n}>{r.said_by}: “{r.quote}” <a href={r.url} target="_blank" rel="noreferrer">{r.source}, {new Date(r.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}</a></li>
+    ))}</ul>}
+  </>
+);
 
 const level = (behind: number) => (Math.abs(behind) <= 2 ? "About level." : `${Math.abs(behind).toFixed(1)} points ${behind > 0 ? "worse" : "better"}.`);
 

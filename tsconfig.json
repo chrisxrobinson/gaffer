@@ -13,6 +13,6 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },
-  "include": ["server", "web"],
+  "include": ["server", "web", "evals"],
   "exclude": ["node_modules", "web/dist"]
 }

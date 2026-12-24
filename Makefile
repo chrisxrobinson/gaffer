@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup password start check history cases season chips image
+.PHONY: help setup password start check history cases season chips news news-case image
 PY := engine/.venv/bin/python
 
 help: ## Show this list
@@ -37,6 +37,14 @@ season: ## Replay three past seasons and compare the points. Takes about 40 minu
 
 chips: ## Work out again what a held chip is worth. Takes about 10 minutes
 	$(PY) evals/season.py --chips
+
+news: ## Compare Claude's reading of the news with FPL's flags. Needs an API key; MODELS="a b" compares models
+	@node --env-file-if-exists=.env evals/news.ts $(MODELS)
+	@$(PY) evals/news.py
+
+news-case: ## Add a finished gameweek to those cases: make news-case GW=17. Needs an API key
+	$(PY) evals/news.py --case $(GW)
+	@node --env-file-if-exists=.env evals/news.ts --find $(GW)
 
 image: ## Build the container
 	docker build -t gaffer .

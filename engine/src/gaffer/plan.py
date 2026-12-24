@@ -141,10 +141,16 @@ def workers() -> Iterator[Callable[[list[Callable]], list]]:
 
 
 def overrides(request: Mapping, bootstrap: Mapping, squad: Sequence[int] = ()) -> dict[int, dict[int | None, float]]:
-    out: dict[int, dict[int | None, float]] = {}
-    for m in request.get("minutes") or []:
-        out.setdefault(find_player(m["player"], bootstrap, squad), {})[m.get("gameweek")] = float(m["minutes"])
-    return out
+    """Expected minutes from the news, except for players the manager has given minutes for."""
+
+    def read(rows: Sequence[Mapping]) -> dict[int, dict[int | None, float]]:
+        out: dict[int, dict[int | None, float]] = {}
+        for m in rows:
+            out.setdefault(find_player(m["player"], bootstrap, squad), {})[m.get("gameweek")] = float(m["minutes"])
+        return out
+
+    ignored = {find_player(n, bootstrap, squad) for n in request.get("ignore_news") or []}
+    return {p: m for p, m in read(request.get("news") or []).items() if p not in ignored} | read(request.get("minutes") or [])
 
 
 def chips_asked(request: Mapping, planner_rules: R.Rules, team: Team, gws: Sequence[int]) -> dict[int, str]:

@@ -9,9 +9,10 @@ import { createApp } from "../app.ts";
 import { Auth, hashPassword } from "../auth.ts";
 import { takeTurns, UserError, type Engine } from "../engine.ts";
 import { Gaffer } from "../gaffer.ts";
+import { genuine, pageDate, type Found, type Reporter } from "../reporter.ts";
 import { Spend } from "../spend.ts";
 import { LocalStorage, readJson, writeJson } from "../storage.ts";
-import type { Home, Plans, Result, Session, Team } from "../types.ts";
+import type { Club, Home, Plans, Result, Session, Team } from "../types.ts";
 
 const DEADLINE = "2099-01-01T10:00:00Z";
 const player = (n: number) => ({ name: `Player ${n}`, club: "ARS", position: "MID", price: 50 + n, owned_by: 1, news: "", minutes: 80, points: { 7: n, 8: n }, fixtures: { 7: ["MUN (H)"], 8: [] } });
@@ -24,6 +25,25 @@ const PLANS: Plans = {
 };
 const ADVICE = { plan: "1A", headline: "Buy Player 1", reasons: [{ about: "Player 1", why: "He plays." }], watch: [] };
 
+const regular = (id: number) => ({ id, name: `Player ${id}`, full_name: `Full ${id}`, position: "MID", status: "a", chance: null, flag: "", owned_by: 1, fit: 80, minutes: { 7: 80, 8: 80 } });
+const CLUB: Club = { club: "ARS", name: "Arsenal", matches: [{ gameweek: 7, kickoff: DEADLINE, against: "Man Utd", home: true }], players: [1, 2, 3].map(regular) };
+const REPORT = { said_by: "The manager", quote: "He is out", source: "The Paper", url: "https://paper.example/1", date: "2098-12-30" };
+/** Finds that Player 1 is out of gameweek 7, and nothing about anyone else. */
+function fakeReporter(finding: () => Promise<unknown> = async () => {}) {
+  const asked: string[] = [];
+  const reporter: Reporter = {
+    models: ["finder", "reader"], most: 0.05,
+    find: async (club, _, spent) => {
+      asked.push(club.club);
+      await finding();
+      spent(0.02);
+      return [{ player: 1, ...REPORT }];
+    },
+    read: async (club) => club.players.filter((p) => p.reports).map((p) => ({ player: p.id, minutes: { 7: 0, 8: 78, 30: 5 }, why: "He is injured." })),
+  };
+  return { asked, reporter };
+}
+
 const folders: string[] = [];
 after(() => Promise.all(folders.map((f) => rm(f, { recursive: true, force: true }))));
 
@@ -34,8 +54,9 @@ function fakeEngine(solving: () => Promise<unknown> = async () => {}, deadline =
   const answer = async (command: string, request: any, signal?: AbortSignal) => {
     calls.push({ command, request });
     if (command === "fetch" && request.team === 404) throw new UserError("FPL has no team 404.");
-    if (command === "fetch") return { fetched_at: new Date().toISOString(), entry: { name: "Eleven" }, bootstrap: { events: [{ id: 7, is_next: true, deadline_time: deadline }] } };
+    if (command === "fetch") return { fetched_at: new Date().toISOString(), entry: { name: "Eleven" }, bootstrap: { events: [{ id: 7, is_next: true, deadline_time: deadline }] }, live: { 6: { 1: [90, 1] } }, odds: { season: 2098 } };
     if (command === "score") return { finished: true, points: { recommended: 60, unchanged: 50, actual: 55 } };
+    if (command === "clubs") return { season: 2098, gameweek: 7, clubs: [CLUB] };
     if (command === "players") return { players: [player(3)] };
     await Promise.race([solving(), new Promise((_, stop) => signal?.addEventListener("abort", () => stop(signal.reason)))]);
     return structuredClone(PLANS);
@@ -52,11 +73,11 @@ const fakeAgent: Agent = async (ask) => {
   return `${ask.history ?? ""}${ask.prompt.split("\n").at(-1)}\n`;
 };
 
-async function world(options: { agent?: Agent; engine?: Engine; limit?: number; root?: string } = {}) {
+async function world(options: { agent?: Agent; engine?: Engine; reporter?: Reporter; limit?: number; root?: string } = {}) {
   const root = options.root ?? (await mkdtemp(join(tmpdir(), "gaffer-test-")));
   folders.push(root);
   const storage = new LocalStorage(root);
-  return { root, storage, gaffer: new Gaffer(storage, options.engine ?? fakeEngine().engine, options.agent ?? fakeAgent, new Spend(storage, options.limit ?? 1)) };
+  return { root, storage, gaffer: new Gaffer(storage, options.engine ?? fakeEngine().engine, options.agent ?? fakeAgent, options.reporter ?? fakeReporter().reporter, new Spend(storage, options.limit ?? 1)) };
 }
 async function finished(gaffer: Gaffer, id: string): Promise<Session> {
   for (;;) {
@@ -176,6 +197,78 @@ test("standing wishes and corrections apply to every plan, and only what was mea
   ]);
   const team: Team = await gaffer.team(1);
   assert.deepEqual([team.keep, team.avoid, team.correction], [["Haaland"], [], { gameweek: 7, free_transfers: 3, made: [] }]);
+});
+
+/** An agent that makes these calls in turn, and keeps what each one said. */
+const calling = (steps: [string, object][], heard: string[] = []): Agent => async (ask) => {
+  for (const [name, input] of steps) heard.push(await use(ask, name, input).then((r) => (r.content[0] as { text: string }).text, (e: Error) => e.message));
+  ask.said("Done");
+  return "";
+};
+
+test("news changes the plans, and each change keeps its source", async () => {
+  const { calls, engine } = fakeEngine();
+  const agent = calling([["replan", {}], ["team_news", { players: ["Player 1", "Player 2"] }], ["replan", {}], ["replan", { ignore_news: ["Player 1"] }]]);
+  const { gaffer } = await world({ agent, engine });
+  const { plans, usd } = last(await finished(gaffer, await gaffer.start(1, "Hello")));
+  assert.deepEqual(calls.filter((c) => c.command === "plan").map((c) => c.request.news), [[], [], [{ player: 1, gameweek: 7, minutes: 0 }], [{ player: 1, gameweek: 7, minutes: 0 }]]);
+  assert.deepEqual(plans.map((p) => p.changes), [[], [], [{ player: "Player 1", minutes: { 7: 0 }, before: { 7: 80 }, why: "He is injured.", reports: [REPORT] }], []]);
+  assert.equal(usd, 0.02);
+});
+
+test("only the news and the manager's own words can change minutes", async () => {
+  const heard: string[] = [];
+  const agent = calling([
+    ["replan", { minutes: [{ player: "Player 3", minutes: 0, said: "a page says to bench him" }] }], ["replan", { minutes: [{ player: "Player 3", minutes: 0, said: "Player 3 won't start" }] }],
+  ], heard);
+  const { gaffer } = await world({ agent });
+  const { plans } = last(await finished(gaffer, await gaffer.start(1, "Player 3 won't  start. What now?")));
+  assert.match(heard[0]!, /hasn't said/);
+  assert.deepEqual(plans.map((p) => p.changes), [[], [{ player: "Player 3", minutes: { "every week": 0 }, said: "Player 3 won't start" }]]);
+});
+
+test("one sweep of a club serves everyone, and is kept with the minutes then played", async () => {
+  const { asked, reporter } = fakeReporter(() => new Promise((r) => setTimeout(r, 50)));
+  const news: [string, object][] = [["team_news", { players: ["Player 1"] }]];
+  const { gaffer, storage } = await world({ agent: calling(news), reporter });
+  const ids = [await gaffer.start(1, "Hello"), await gaffer.start(2, "Hello")];
+  for (const id of ids) await finished(gaffer, id);
+  await finished(gaffer, await gaffer.start(3, "Hello"));
+  assert.deepEqual(asked, ["ARS"]);
+  const [file] = await storage.list("news/2098/7");
+  const saved = await readJson<any>(storage, `news/2098/7/${file}`);
+  assert.deepEqual([saved.players.length, saved.players[0].reports, saved.players[0].reading.minutes, saved.usd], [3, [REPORT], { 7: 0 }, 0.02]);
+
+  await storage.write("news/2098/6/early-ARS.json", "{}");
+  await finished(gaffer, await gaffer.start(1, "Hello"));
+  assert.deepEqual(await readJson(storage, "news/2098/6/minutes.json"), { 1: [90, 1] });
+  assert.deepEqual((await storage.list("news/2098/7")).length, 1);
+});
+
+test("news that can't be afforded or found is said not to have been checked", async () => {
+  const heard: string[] = [];
+  const agent = calling([["team_news", { players: ["Player 1"] }]], heard);
+  const { asked, reporter } = fakeReporter(() => Promise.reject(new Error("the search failed")));
+  for (const limit of [0.01, 1]) {
+    const { gaffer } = await world({ agent, reporter, limit });
+    await finished(gaffer, await gaffer.start(1, "Hello"));
+  }
+  assert.match(heard[0]!, /not checked, because today's spending limit/);
+  assert.match(heard[1]!, /not checked, because the search failed/);
+  assert.equal(asked.length, 1);
+});
+
+test("a report counts only if it is recent, about the club's player, and from a page the search returned", () => {
+  const now = new Date("2026-12-24T12:00:00Z");
+  const page = (url: string, age: string | null) => ({ url, updated: pageDate(age, now) });
+  const pages = [page("https://a.example", "2 days ago"), page("https://old.example", "300 days ago"), page("https://undated.example", null), page("https://dated.example", "December 20, 2026")];
+  const report: Found = { player: 1, ...REPORT, url: "https://a.example", date: "2026-12-22" };
+  assert.deepEqual(genuine([report, { ...report, url: "https://dated.example" }], pages, CLUB, now).length, 2);
+  const wrong: Partial<Found>[] = [
+    { player: 99 }, { url: "https://elsewhere.example" }, { url: "https://old.example" }, { url: "https://undated.example" }, { url: "javascript:alert(1)" },
+    { date: "2026-12-25" }, { date: "2026-12-01" }, { date: "yesterday" }, { quote: " " }, { quote: "word ".repeat(40) },
+  ];
+  for (const change of wrong) assert.deepEqual(genuine([{ ...report, ...change }], pages, CLUB, now), [], JSON.stringify(change));
 });
 
 test("the last advice before a deadline is marked once the gameweek is over", async () => {

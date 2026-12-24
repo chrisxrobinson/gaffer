@@ -14,9 +14,29 @@ export type Player = {
   points: Record<string, number>; fixtures: Record<string, string[]>; parts?: Record<string, number>;
 };
 export type Lineup = Pick<Week, "xi" | "bench" | "captain" | "vice">;
+
+/** Something said about whether a player will play. The words are copied from the page. */
+export type Report = { said_by: string; quote: string; source: string; url: string; date: string };
+/** One of a club's regulars, with what FPL says about him and what the news does. Minutes are for one match, by gameweek. */
+export type Regular = {
+  id: number; name: string; full_name: string; position: string; status: string; chance: number | null; flag: string; owned_by: number;
+  /** What his record suggests when nothing is wrong, and that after FPL's flag. */
+  fit: number; minutes: Record<string, number>;
+  reports?: Report[];
+  /** What the reports change, if anything: minutes in place of those above. */
+  reading?: { minutes: Record<string, number>; why: string };
+};
+export type Match = { gameweek: number; kickoff: string | null; against: string; home: boolean };
+export type Club = { club: string; name: string; matches: Match[]; players: Regular[] };
+/** One sweep of one club's news, kept beside FPL's flags at the time. */
+export type ClubNews = Club & { at: string; gameweek: number; deadline: string; models: string[]; usd: number };
+/** A change of minutes behind a set of plans: from reports, or in the manager's own words. */
+export type Change = { player: string; minutes: Record<string, number>; before?: Record<string, number>; why?: string; reports?: Report[]; said?: string };
+
 /** One answer from the engine's `plan` command. Prices and money are in tenths of a million. */
 export type Plans = {
   gameweek: number; deadline: string; free_transfers: number; bank: number; squad: number[]; unchanged: Lineup; notes: string[]; plans: Plan[]; players: Record<string, Player>;
+  changes?: Change[];
 };
 
 /** What a manager has told Gaffer about their team. The last two are only true until that gameweek's deadline. */
@@ -32,7 +52,7 @@ export type Turn = {
   state: "running" | "done" | "stopped" | "failed" | "interrupted";
   steps: string[]; plans: Plans[]; text: string; recommendation?: Recommendation; error?: string;
 };
-export type Session = { id: string; team: number; name: string; gameweek?: number; deadline?: string; fetched_at?: string; turns: Turn[] };
+export type Session = { id: string; team: number; name: string; gameweek?: number; deadline?: string; fetched_at?: string; news?: ClubNews[]; turns: Turn[] };
 export type Summary = Pick<Session, "id" | "team" | "name" | "gameweek" | "deadline"> & { title: string; state: Turn["state"]; advised: boolean };
 export type Result = { team: number; gameweek: number; headline: string; session?: string; points: { recommended: number; actual: number; unchanged: number } };
 export type Home = { sessions: Summary[]; results: Result[]; spent: number; limit: number };

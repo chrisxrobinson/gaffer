@@ -11,6 +11,7 @@ from gaffer import plan as P
 from gaffer import rules as R
 from gaffer import solve as V
 from gaffer.check import broken_rules
+from gaffer.clubs import clubs
 from gaffer.points import project
 from gaffer.state import UserError, inputs_from, team_from
 
@@ -178,3 +179,24 @@ def test_looking_players_up():
     cheap = P.players({"snapshot": saved("d"), "position": "DEF", "max_price": 4.5})["players"]
     assert len(cheap) == 10 and all(p["position"] == "DEF" and p["price"] <= 45 for p in cheap)
     assert RULES.max_free_transfers == 5
+
+
+# --- News
+
+
+def test_the_managers_minutes_replace_the_news_and_ignored_news_does_not_count():
+    bootstrap = saved()["bootstrap"]
+    news = [{"player": 1, "gameweek": 7, "minutes": 0}, {"player": 4, "gameweek": 7, "minutes": 20}, {"player": 5, "gameweek": 8, "minutes": 10}]
+    asked = {"news": news, "minutes": [{"player": 4, "minutes": 60}], "ignore_news": ["5"]}
+    assert P.overrides(asked, bootstrap) == {1: {7: 0.0}, 4: {None: 60.0}}
+
+
+def test_clubs_lists_the_regulars_of_each_named_players_club():
+    s = saved()
+    player = next(e for e in s["bootstrap"]["elements"] if e["status"] == "a" and e["minutes"] == 450)
+    player |= {"status": "i", "chance_of_playing_next_round": 0, "news": "Knee injury"}
+    out = clubs({"snapshot": s, "names": [str(player["id"])]})
+    (club,) = out["clubs"]
+    found = next(p for p in club["players"] if p["id"] == player["id"])
+    assert out["gameweek"] == 6 and len(club["players"]) >= 11 and len({m["gameweek"] for m in club["matches"]}) >= 5
+    assert found["fit"] > 60 and found["minutes"][6] == 0 < found["minutes"][8] < found["fit"] and found["flag"] == "Knee injury"

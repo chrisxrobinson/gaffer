@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 /** Something the manager can put right, in words meant for them. */
 export class UserError extends Error {}
 
-export type Command = "fetch" | "plan" | "players" | "score";
+export type Command = "fetch" | "plan" | "players" | "clubs" | "score";
 export type Engine = <T>(command: Command, request: object, signal?: AbortSignal, waiting?: () => void) => Promise<T>;
 
 const LIMIT_MS = 5 * 60_000;
@@ -54,7 +54,7 @@ export function takeTurns(engine: Engine): Engine {
   const line = () => ({ last: Promise.resolve() as Promise<unknown>, ahead: 0 });
   const [solving, fetching] = [line(), line()];
   return <T>(command: Command, request: object, signal?: AbortSignal, waiting?: () => void) => {
-    if (command === "players") return engine<T>(command, request, signal);
+    if (command === "players" || command === "clubs") return engine<T>(command, request, signal);
     const queue = command === "plan" ? solving : fetching;
     if (queue.ahead++) waiting?.();
     const mine = queue.last.then(() => {
