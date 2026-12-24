@@ -1,15 +1,7 @@
-"""Fetch the third-party history the backtest replays (ARCHITECTURE §6.2) into a gitignored directory.
+"""Downloads the past seasons the checks and replays use into var/history (make history).
 
-    uv run --no-project --python 3.14 python tools/fetch_history.py [--out var/history]
-
-Nothing fetched here is committed or republished (NFR-SEC-06): both sources are used privately.
-- vaastav/Fantasy-Premier-League at a pinned commit: per player-fixture rows (`merged_gw.csv`),
-  players, teams and fixtures for each season. Licence unclear (MIT text, GitHub says NOASSERTION).
-- football-data.co.uk season CSVs (`mmz4281/<season>/E0.csv`): results and pre-match bookmaker odds.
-  The site publishes no API terms; the files are fetched once, one request at a time, and cached.
-  They are not versioned upstream, so the fetch date is recorded in `MANIFEST.json`.
-
-Files already present are not fetched again; delete the directory to refresh.
+None of it is ours to publish, so it is never committed: players and fixtures from vaastav/Fantasy-Premier-League at a pinned
+commit, and results with odds from football-data.co.uk. Files already there are not fetched again.
 """
 
 import argparse
@@ -19,11 +11,11 @@ import time
 import urllib.request
 from pathlib import Path
 
-UA = "Gaffer-dev/0.1 (personal FPL advisor; backtest history)"
+UA = "Gaffer/2.0 (personal FPL advisor)"
 VAASTAV_COMMIT = "f9ed3e8839b0f970e0d5d4a83c5628f6eaee755a"  # "Final 2025-26 update", 2026-06-17
 VAASTAV = f"https://raw.githubusercontent.com/vaastav/Fantasy-Premier-League/{VAASTAV_COMMIT}/data"
 FOOTBALL_DATA = "https://football-data.co.uk/mmz4281"
-# 2022-23 is the development season and the source of priors for 2023-24; the backtest reports the other three.
+# 2022-23 only provides the results before 2023-24.
 SEASONS = ["2022-23", "2023-24", "2024-25", "2025-26"]
 VAASTAV_FILES = ["gws/merged_gw.csv", "players_raw.csv", "teams.csv", "fixtures.csv"]
 
