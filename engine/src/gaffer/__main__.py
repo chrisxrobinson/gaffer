@@ -1,4 +1,4 @@
-"""One JSON request on stdin, one JSON answer on stdout: `python -m gaffer fetch|plan|players|score`.
+"""One JSON request on stdin, one JSON answer on stdout: `python -m gaffer fetch|plan|players|clubs|score`.
 
 A mistake the manager can put right comes back as {"error": "..."}. Anything else is a crash, with a traceback on stderr.
 """
@@ -24,6 +24,10 @@ def run(command: str, request: dict) -> dict:
         from .plan import players
 
         return players(request)
+    if command == "clubs":
+        from .clubs import clubs
+
+        return clubs(request)
     if command == "score":
         from .score import score
 

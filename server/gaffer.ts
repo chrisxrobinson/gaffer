@@ -1,12 +1,14 @@
 import { randomBytes } from "node:crypto";
 import type { Agent } from "./agent.ts";
 import { UserError, type Engine } from "./engine.ts";
+import { News } from "./news.ts";
+import type { Reporter } from "./reporter.ts";
 import { readJson, writeJson, type Storage } from "./storage.ts";
 import type { Spend } from "./spend.ts";
 import { brief, planCount, solve, SYSTEM, tools, type Work } from "./tools.ts";
 import { findPlan, type Home, type Result, type Session, type Summary, type Team, type Turn } from "./types.ts";
 
-type Snapshot = { fetched_at: string; entry: { name: string }; bootstrap: { events: { id: number; is_next: boolean; deadline_time: string }[] } };
+type Snapshot = { fetched_at: string; entry: { name: string }; bootstrap: { events: { id: number; is_next: boolean; deadline_time: string }[] }; live: Record<string, unknown>; odds: { season: number } };
 type Listener = (event: { session: Session } | { said: string }) => void;
 type Run = { session: Session; stop: AbortController; finished: Promise<void> };
 
@@ -24,12 +26,14 @@ export class Gaffer {
   private readonly engine: Engine;
   private readonly agent: Agent;
   private readonly spend: Spend;
+  private readonly news: News;
 
-  constructor(storage: Storage, engine: Engine, agent: Agent, spend: Spend) {
+  constructor(storage: Storage, engine: Engine, agent: Agent, reporter: Reporter, spend: Spend) {
     this.storage = storage;
     this.engine = engine;
     this.agent = agent;
     this.spend = spend;
+    this.news = new News(storage, reporter);
   }
 
   // --- What the page reads
@@ -178,9 +182,17 @@ export class Gaffer {
     const history = await this.storage.read(`sessions/${id}/pi.jsonl`);
     if (!history) await this.fetch(session, step, signal);
     const snapshot = await readJson<Snapshot>(this.storage, `snapshots/${id}.json`);
+    const affordable = (usd: number) => this.spend.allows(usd * this.runs.size); // everyone asking now could be about to spend as much
+    const spent = (usd: number) => {
+      turn.usd += usd;
+      this.spend.add(usd);
+    };
+    const stopped = new Promise<never>((_, fail) => signal.addEventListener("abort", () => fail(signal.reason), { once: true }));
+    stopped.catch(() => {});
     const work: Work = {
       session, turn, team, step, saveTeam: () => this.saveTeam(session.team),
       engine: (command, request) => this.engine(command, { snapshot, ...request }, signal, () => void step("Waiting for another plan to finish")),
+      news: (sweep) => Promise.race([this.news.of(sweep, { affordable, spent }), stopped]), // a sweep goes on without whoever asked, as others may be waiting for it
     };
     let prompt = `It is now ${new Date().toISOString()}. The data is from ${session.fetched_at}.\n\n${turn.ask}`;
     if (!history) {
@@ -190,12 +202,7 @@ export class Gaffer {
     }
     await this.spend.load();
     const conversation = await this.agent({
-      system: SYSTEM, prompt, history, signal, tools: tools(work),
-      affordable: (usd) => this.spend.allows(usd * this.runs.size), // everyone asking now could be about to spend as much
-      spent: (usd) => {
-        turn.usd += usd;
-        this.spend.add(usd);
-      },
+      system: SYSTEM, prompt, history, signal, tools: tools(work), affordable, spent,
       said: (text) => {
         turn.text += text;
         this.tell(id, { said: turn.text });
@@ -212,6 +219,7 @@ export class Gaffer {
     const previous = last && (await readJson<Snapshot>(this.storage, `snapshots/${last}.json`));
     const snapshot = await this.engine<Snapshot>("fetch", { team: session.team, previous }, signal);
     await writeJson(this.storage, `snapshots/${session.id}.json`, snapshot);
+    await this.news.played(snapshot.odds.season, snapshot.live);
     const next = snapshot.bootstrap.events.find((e) => e.is_next)!;
     Object.assign(session, { name: snapshot.entry.name, gameweek: next.id, deadline: next.deadline_time, fetched_at: snapshot.fetched_at });
     await this.saveTeam(session.team, { name: snapshot.entry.name, snapshot: session.id });
