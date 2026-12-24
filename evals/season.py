@@ -256,7 +256,7 @@ def _most(gains: Mapping[int, Mapping[str, float]], names: Sequence[str], gw: in
 def main() -> None:
     ask = argparse.ArgumentParser()
     ask.add_argument("--chips", action="store_true")
-    ask.add_argument("--squads", type=int, default=3)
+    ask.add_argument("--squads", type=int, default=2)
     ask.add_argument("--workers", type=int, default=4)
     args = ask.parse_args()
     kinds = ["chip gains"] if args.chips else ["gaffer", "no chips", "hold"]

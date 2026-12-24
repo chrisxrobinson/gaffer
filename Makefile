@@ -32,11 +32,11 @@ cases:
 history: ## Download past seasons, once, for the checks
 	@python3 tools/fetch_history.py
 
-season: ## Replay three past seasons and compare the points. Takes about 20 minutes
+season: ## Replay three past seasons and compare the points. Takes about 40 minutes
 	$(PY) evals/season.py
 
 chips: ## Work out again what a held chip is worth. Takes about 10 minutes
-	$(PY) evals/season.py --chips --squads 2
+	$(PY) evals/season.py --chips
 
 image: ## Build the container
 	docker build -t gaffer .
