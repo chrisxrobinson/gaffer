@@ -4,12 +4,12 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { Club, Regular, Report } from "./types.ts";
 
 export const FINDER = "claude-haiku-5-5";
-export const READER = "claude-sonnet-5-6";
-const MAX_SEARCHES = 2;
+export const READER = "claude-haiku-5-5";
+const MAX_SEARCHES = 1;
 const MAX_REPLY = 10_000;
 const SEARCH_USD = 0.01;
 const POPULAR = 10; // percent of managers who own him
-const PAGES = 45_000; // tokens that two searches can return
+const PAGES = 25_000; // tokens that a search can return
 const RECENT_DAYS = 10;
 const LONGEST_QUOTE = 25; // words
 const DAY = 24 * 60 * 60_000;
@@ -50,8 +50,8 @@ function findPrompt(club: Club, now: Date) {
   const month = now.toLocaleString("en-GB", { month: "long", year: "numeric" });
   return `Today is ${day(now)}. ${club.name}'s next matches: ${matches(club)}.
 
-Find what has been reported in the last ${RECENT_DAYS} days about whether their players will play: injuries, returns, suspensions, illness, rest and rotation. Search first for exactly this: ${club.name} team news${next ? ` ${next.against}` : ""} injury update press conference ${month}
-Managers change, so don't search for one by a name you remember. The players that matter most are ${popular.length ? popular.join(", ") : "the regulars"}. Search once more only if the first search brought nothing recent, or for one of those: ${club.name}, his name, and "rested" or "fitness".
+Find what has been reported in the last ${RECENT_DAYS} days about whether their players will play: injuries, returns, suspensions, illness, rest and rotation. Search for exactly this: ${club.name} team news${next ? ` ${next.against}` : ""} injury update press conference ${month}
+Managers change, so don't search for one by a name you remember. The players that matter most are ${popular.length ? popular.join(", ") : "the regulars"}.
 
 Then go through every result and list the reports about any of these players, by id:
 ${club.players.map((p) => `${p.id} ${p.full_name}${p.full_name.includes(p.name) ? "" : ` (${p.name})`}${p.flag ? `. FPL says: ${p.flag}` : ""}`).join("\n")}
@@ -94,7 +94,7 @@ export function genuine(found: Found[], pages: Page[], club: Club, now: Date): F
 }
 
 export function claudeReporter(key: string, finder: Model, reader: Model): Reporter {
-  const client = new Anthropic({ apiKey: key, timeout: 90_000 });
+  const client = new Anthropic({ apiKey: key, timeout: 90_000, maxRetries: 5 });
   async function ask<T>({ id, prices }: Model, content: string, schema: Record<string, unknown>, spent: (usd: number) => void, search = false) {
     const messages: Anthropic.MessageParam[] = [{ role: "user", content }];
     const tools: Anthropic.ToolUnion[] = [{ type: "web_search_20260318", name: "web_search", max_uses: MAX_SEARCHES, allowed_callers: ["direct"] }];
