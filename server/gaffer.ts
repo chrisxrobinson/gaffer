@@ -8,7 +8,7 @@ import { findPlan, type Home, type Result, type Session, type Summary, type Team
 
 type Snapshot = { fetched_at: string; entry: { name: string }; bootstrap: { events: { id: number; is_next: boolean; deadline_time: string }[] } };
 type Listener = (event: { session: Session } | { said: string }) => void;
-type Run = { session: Session; said: string; stop: AbortController; finished: Promise<void> };
+type Run = { session: Session; stop: AbortController; finished: Promise<void> };
 
 const SCORE_AGAIN_MS = 60 * 60_000;
 
@@ -69,8 +69,6 @@ export class Gaffer {
     this.listeners.set(id, all.add(listener));
     const session = await this.session(id);
     if (session) listener({ session });
-    const said = this.runs.get(id)?.said;
-    if (said) listener({ said });
     return () => {
       all.delete(listener);
       if (!all.size) this.listeners.delete(id);
@@ -136,7 +134,7 @@ export class Gaffer {
     const { id } = session;
     const turn: Turn = { ask, at: new Date().toISOString(), usd: 0, state: "running", steps: [], plans: [], text: "" };
     session.turns.push(turn);
-    const run: Run = { session, said: "", stop: new AbortController(), finished: Promise.resolve() };
+    const run: Run = { session, stop: new AbortController(), finished: Promise.resolve() };
     this.runs.set(id, run);
     // Saves follow each other, so an old one can't land on a newer one.
     let saving = Promise.resolve();

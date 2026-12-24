@@ -385,8 +385,3 @@ def fixture_counts(fixtures: Iterable[Mapping], gw: int, team_ids: Iterable[int]
             for t in (f["team_h"], f["team_a"]):
                 counts[t] = counts.get(t, 0) + 1
     return counts
-
-
-def blanks_and_doubles(fixtures: Iterable[Mapping], gw: int, team_ids: Iterable[int]) -> dict[str, list[int]]:
-    counts = fixture_counts(fixtures, gw, team_ids)
-    return {"blank": sorted(t for t, n in counts.items() if n == 0), "double": sorted(t for t, n in counts.items() if n >= 2)}
